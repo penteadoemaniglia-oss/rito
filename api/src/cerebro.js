@@ -11,12 +11,13 @@
 //             liberada e processo sem sigilo. Config da secretaria → atualizar_cliente: automatico | revisar | desligado.
 import crypto from 'node:crypto';
 import { comConta, linha, linhas, query } from './db.js';
-import { analisarProcesso } from './analise.js';
+import { analisarProcesso, nomesDoProcesso } from './analise.js';
 import { classificar } from './movimentos.js';
 import { CONHECIMENTO, AVISAM_CLIENTE, ramoDoProcesso, LINKS_OFICIAIS } from './cerebro-conhecimento.js';
 import { ATALHOS } from './legislacao-consultas.js';
 import { consultarLegislacaoSeHouver } from './legislacao.js';
 import { lerIa, reescreverParaCliente } from './ia.js';
+import { prepararEnvio } from './sigilo.js';
 
 const CAMINHO_DA_SIGLA = Object.fromEntries(ATALHOS.map((a) => [a.sigla, a.caminho]));
 const FUSO = () => process.env.APP_TIMEZONE || 'America/Sao_Paulo';
@@ -235,7 +236,10 @@ export async function cerebroComIa(c, { fetchFn } = {}) {
     'Precedentes achados pelos assuntos:',
     ...(c.precedentes.length ? c.precedentes.map((x) => `- ${x.titulo}${x.trecho ? `: ${x.trecho.slice(0, 240)}` : ''}`) : ['- nenhum']),
   ].join('\n');
-  const gerado = await gerarTexto({ sistema: SISTEMA_CEREBRO, usuario: fatos }, { fetchFn, cfg });
+  const nuvem = !!PROVEDORES[cfg.provedor]?.nuvem;
+  const env = prepararEnvio({ sistema: SISTEMA_CEREBRO, usuario: fatos, nuvem, nomes: nuvem ? await nomesDoProcesso(c.processo?.id) : [] });
+  const bruto = await gerarTexto({ sistema: env.sistema, usuario: env.usuario }, { fetchFn, cfg });
+  const gerado = bruto ? env.revelar(bruto) : null;
   if (!gerado) return { texto: null, fonte: 'regras', aviso: `A IA (${PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor}) não respondeu agora.` };
   if (!iaConfiavel(fatos, gerado, { max: 3500 })) return { texto: null, fonte: 'regras', aviso: 'A resposta da IA trazia dado que não está nos fatos e foi descartada.' };
   return { texto: gerado.trim(), fonte: 'ia', provedor: PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor };
