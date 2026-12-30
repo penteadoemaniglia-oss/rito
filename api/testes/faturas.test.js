@@ -72,6 +72,8 @@ const ctx = {};
 const MES_ATUAL = new Date().toISOString().slice(0, 7);
 const DE_ATUAL = `${MES_ATUAL}-01`;
 const ATE_ATUAL = `${MES_ATUAL}-28`;
+// último dia do mês: a cobrança única conta processos criados até o fim do período (criados hoje, no fim do mês, também entram)
+const ATE_FIM_ATUAL = `${MES_ATUAL}-${String(new Date(Date.UTC(Number(MES_ATUAL.slice(0, 4)), Number(MES_ATUAL.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`;
 
 const lancar = async (s, corpo) => {
   const r = await s('POST', '/api/apontamentos', { descricao: 'Atividade', ...corpo });
@@ -221,7 +223,7 @@ test('por processo: mensal cobra cada mês, único cobra uma vez', async () => {
   r = await FAT('GET', `/api/casos/${ctx.kProcMes}/pre-fatura?de=${DE_ATUAL}&ate=${ATE_ATUAL}`);
   assert.equal(r.corpo.pre_fatura.valores.processos_centavos, 0, 'mesmo mês não cobra de novo');
 
-  r = await FAT('POST', '/api/faturas', { caso_id: ctx.kProcUnico, de: DE_ATUAL, ate: ATE_ATUAL });
+  r = await FAT('POST', '/api/faturas', { caso_id: ctx.kProcUnico, de: DE_ATUAL, ate: ATE_FIM_ATUAL });
   ctx.fUnico = r.corpo.fatura;
   assert.equal(r.status, 201);
   assert.equal(Number(r.corpo.fatura.valor_processos_centavos), 80000);
@@ -344,7 +346,7 @@ test('fixo mensal só cobra os meses em que o caso existia', async () => {
 test('cancelar mantém o detalhe dos processos e libera a cobrança', async () => {
   assert.equal((await FAT('POST', `/api/faturas/${ctx.fUnico.id}/cancelar`, { motivo: 'Refazer' })).status, 200);
   assert.equal((await FAT('GET', `/api/faturas/${ctx.fUnico.id}`)).corpo.processos.length, 1, 'histórico fica');
-  const r = await FAT('GET', `/api/casos/${ctx.kProcUnico}/pre-fatura?de=${DE_ATUAL}&ate=${ATE_ATUAL}`);
+  const r = await FAT('GET', `/api/casos/${ctx.kProcUnico}/pre-fatura?de=${DE_ATUAL}&ate=${ATE_FIM_ATUAL}`);
   assert.equal(r.corpo.pre_fatura.valores.processos_centavos, 80000, 'cancelada não conta como cobrada');
 });
 
