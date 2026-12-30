@@ -159,7 +159,8 @@ export async function resumoComIa(analise, { fetchFn } = {}) {
   // fatos para a IA: o resumo e os andamentos recentes, sem nomes de pessoas (DataJud não traz partes nos andamentos)
   const fatos = [base, '', 'Andamentos recentes (mais novo primeiro):',
     ...analise.linha_do_tempo.slice(0, 25).map((e) => `- ${dm(e.data)} [${e.origem === 'djen' ? 'DJEN' : 'DataJud'}] ${e.nome}${e.complementos?.length ? ` (${e.complementos.join('; ')})` : ''}${e.tem_prazo ? ' [já tem prazo]' : ''}`)].join('\n');
-  const env = prepararEnvio({ sistema: SISTEMA_ANALISE, usuario: fatos, nuvem: !!PROVEDORES[cfg.provedor]?.nuvem, nomes: await nomesDoProcesso(analise.processo?.id) });
+  const nuvem = !!PROVEDORES[cfg.provedor]?.nuvem;
+  const env = prepararEnvio({ sistema: SISTEMA_ANALISE, usuario: fatos, nuvem, nomes: nuvem ? await nomesDoProcesso(analise.processo?.id) : [] });
   const bruto = await gerarTexto({ sistema: env.sistema, usuario: env.usuario }, { fetchFn, cfg });
   const gerado = bruto ? env.revelar(bruto) : null;
   if (!gerado) return { texto: base, fonte: 'regras', aviso: `A IA (${PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor}) não respondeu agora. Este é o resumo das regras.` };

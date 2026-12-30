@@ -236,7 +236,8 @@ export async function cerebroComIa(c, { fetchFn } = {}) {
     'Precedentes achados pelos assuntos:',
     ...(c.precedentes.length ? c.precedentes.map((x) => `- ${x.titulo}${x.trecho ? `: ${x.trecho.slice(0, 240)}` : ''}`) : ['- nenhum']),
   ].join('\n');
-  const env = prepararEnvio({ sistema: SISTEMA_CEREBRO, usuario: fatos, nuvem: !!PROVEDORES[cfg.provedor]?.nuvem, nomes: await nomesDoProcesso(c.processo?.id) });
+  const nuvem = !!PROVEDORES[cfg.provedor]?.nuvem;
+  const env = prepararEnvio({ sistema: SISTEMA_CEREBRO, usuario: fatos, nuvem, nomes: nuvem ? await nomesDoProcesso(c.processo?.id) : [] });
   const bruto = await gerarTexto({ sistema: env.sistema, usuario: env.usuario }, { fetchFn, cfg });
   const gerado = bruto ? env.revelar(bruto) : null;
   if (!gerado) return { texto: null, fonte: 'regras', aviso: `A IA (${PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor}) não respondeu agora.` };
