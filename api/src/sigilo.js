@@ -84,3 +84,19 @@ export const resumoDoMapa = (mapa) => ({ ...mapa.contagem });
 
 // instrução para a IA: não tentar "adivinhar" o que há atrás do marcador
 export const AVISO_MARCADORES = 'Alguns dados pessoais foram trocados por marcadores como [CPF_1], [NOME_1] ou [TELEFONE_1]. Mantenha os marcadores exatamente como estão quando precisar se referir a esses dados e não tente adivinhar o conteúdo.';
+
+/**
+ * Prepara um envio à IA. Na nuvem, oculta os dados pessoais (e os nomes passados em `nomes`) e devolve
+ * { sistema, usuario, revelar }: `revelar` põe os dados de volta na resposta. Fora da nuvem, devolve tudo como veio.
+ * Todo caminho que manda texto à IA deve passar por aqui.
+ */
+export function prepararEnvio({ sistema, usuario, nuvem, nomes = [] }) {
+  if (!nuvem) return { sistema, usuario, revelar: (t) => t };
+  const mapa = novoMapa();
+  const ocultos = { nomes: nomes.filter((n) => n && String(n).trim().length >= 3) };
+  return {
+    sistema: `${ocultar(sistema, mapa, ocultos)}\n\n${AVISO_MARCADORES}`,
+    usuario: ocultar(usuario, mapa, ocultos),
+    revelar: (t) => revelar(t, mapa),
+  };
+}

@@ -9,6 +9,15 @@ import { linha, linhas } from './db.js';
 import { classificar, sugerirPrazo } from './movimentos.js';
 import { gerarTexto, lerIa, PROVEDORES } from './ia.js';
 import { sincronizando } from './monitor.js';
+import { prepararEnvio } from './sigilo.js';
+
+/** Nomes que aparecem no processo (partes do MNI e clientes vinculados): ocultados antes de ir à nuvem. */
+export async function nomesDoProcesso(processoId) {
+  if (!processoId) return [];
+  const partes = await linhas('SELECT nome FROM processo_partes WHERE processo_id = $1', [processoId]);
+  const clientes = await linhas('SELECT cl.nome FROM processo_clientes pc JOIN clientes cl ON cl.id = pc.cliente_id WHERE pc.processo_id = $1', [processoId]);
+  return [...partes, ...clientes].map((r) => r.nome).filter(Boolean);
+}
 
 const FUSO = () => process.env.APP_TIMEZONE || 'America/Sao_Paulo';
 const diaLocal = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: FUSO() });
@@ -150,7 +159,9 @@ export async function resumoComIa(analise, { fetchFn } = {}) {
   // fatos para a IA: o resumo e os andamentos recentes, sem nomes de pessoas (DataJud não traz partes nos andamentos)
   const fatos = [base, '', 'Andamentos recentes (mais novo primeiro):',
     ...analise.linha_do_tempo.slice(0, 25).map((e) => `- ${dm(e.data)} [${e.origem === 'djen' ? 'DJEN' : 'DataJud'}] ${e.nome}${e.complementos?.length ? ` (${e.complementos.join('; ')})` : ''}${e.tem_prazo ? ' [já tem prazo]' : ''}`)].join('\n');
-  const gerado = await gerarTexto({ sistema: SISTEMA_ANALISE, usuario: fatos }, { fetchFn, cfg });
+  const env = prepararEnvio({ sistema: SISTEMA_ANALISE, usuario: fatos, nuvem: !!PROVEDORES[cfg.provedor]?.nuvem, nomes: await nomesDoProcesso(analise.processo?.id) });
+  const bruto = await gerarTexto({ sistema: env.sistema, usuario: env.usuario }, { fetchFn, cfg });
+  const gerado = bruto ? env.revelar(bruto) : null;
   if (!gerado) return { texto: base, fonte: 'regras', aviso: `A IA (${PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor}) não respondeu agora. Este é o resumo das regras.` };
   if (!iaConfiavel(fatos, gerado)) return { texto: base, fonte: 'regras', aviso: 'A resposta da IA trazia dado que não está no processo e foi descartada. Este é o resumo das regras.' };
   return { texto: gerado.trim(), fonte: 'ia', provedor: PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor };
